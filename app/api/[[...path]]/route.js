@@ -98,6 +98,48 @@ async function handleRoute(request, { params }) {
     }
   }
 
+  // ============ MERCHIZE WEBHOOK ============
+  // Receives fulfillment/tracking updates from Merchize
+  if (route === '/merchize/webhook' && method === 'POST') {
+    // Validate the secret key Merchize sends in the header
+    const webhookSecret = process.env.MERCHIZE_WEBHOOK_SECRET
+    if (webhookSecret) {
+      const headerKey = request.headers.get('merchize-webhook-key') || request.headers.get('x-webhook-key') || ''
+      if (headerKey !== webhookSecret) {
+        console.error('Merchize webhook: invalid secret key')
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      }
+    }
+
+    try {
+      const event = await request.json()
+      const supabase = getSupabaseAdmin()
+
+      // event.order_id is the external order ID we sent (our Supabase order id)
+      const orderId = event.order_id || event.external_order_id
+      const tracking = event.tracking_number || event.tracking?.number || ''
+      const carrier  = event.carrier || event.tracking?.carrier || ''
+      const status   = event.status || event.order_status || ''
+
+      if (orderId) {
+        const update = { updated_at: new Date().toISOString() }
+        if (tracking)                          update.tracking_number = tracking
+        if (carrier)                           update.tracking_carrier = carrier
+        if (status)                            update.fulfillment_status = status
+        if (status === 'shipped')              update.status = 'shipped'
+        if (status === 'delivered')            update.status = 'delivered'
+
+        await supabase.from('orders').update(update).eq('id', orderId)
+        console.log(`Merchize webhook: updated order ${orderId} — status: ${status}, tracking: ${tracking}`)
+      }
+
+      return NextResponse.json({ received: true })
+    } catch (e) {
+      console.error('Merchize webhook error:', e?.message)
+      return NextResponse.json({ error: 'Webhook processing failed' }, { status: 500 })
+    }
+  }
+
   // ============ STRIPE WEBHOOK ============
   // Must be handled before any body parsing — Stripe requires the raw request body for signature verification
   if (route === '/stripe/webhook' && method === 'POST') {

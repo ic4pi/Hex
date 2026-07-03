@@ -97,15 +97,19 @@ CREATE TABLE IF NOT EXISTS contact_messages (
 
 -- ============ ORDERS ============
 CREATE TABLE IF NOT EXISTS orders (
-  id              TEXT PRIMARY KEY,
-  stripe_session  TEXT UNIQUE,
-  customer_email  TEXT DEFAULT '',
-  customer_name   TEXT DEFAULT '',
-  items           JSONB DEFAULT '[]',
-  subtotal        NUMERIC(10,2) DEFAULT 0,
-  total           NUMERIC(10,2) DEFAULT 0,
-  status          TEXT DEFAULT 'paid',
-  created_at      TIMESTAMPTZ DEFAULT NOW()
+  id                 TEXT PRIMARY KEY,
+  stripe_session     TEXT UNIQUE,
+  customer_email     TEXT DEFAULT '',
+  customer_name      TEXT DEFAULT '',
+  items              JSONB DEFAULT '[]',
+  subtotal           NUMERIC(10,2) DEFAULT 0,
+  total              NUMERIC(10,2) DEFAULT 0,
+  status             TEXT DEFAULT 'paid',
+  fulfillment_status TEXT DEFAULT '',
+  tracking_number    TEXT DEFAULT '',
+  tracking_carrier   TEXT DEFAULT '',
+  updated_at         TIMESTAMPTZ DEFAULT NOW(),
+  created_at         TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- ============ ROW LEVEL SECURITY ============

@@ -79,9 +79,10 @@ export default function OrdersPage() {
         <div className="hidden md:grid grid-cols-12 text-xs uppercase tracking-widest text-white/50 px-5 py-3 border-b border-white/10">
           <div className="col-span-3">Customer</div>
           <div className="col-span-2">Date</div>
-          <div className="col-span-4">Items</div>
+          <div className="col-span-3">Items</div>
+          <div className="col-span-2">Tracking</div>
           <div className="col-span-1 text-right">Total</div>
-          <div className="col-span-2 text-right">Status</div>
+          <div className="col-span-1 text-right">Status</div>
         </div>
 
         {loading ? (
@@ -100,25 +101,34 @@ export default function OrdersPage() {
               <p className="text-white/50 text-xs truncate">{order.customer_email || '—'}</p>
             </div>
             <div className="col-span-2 text-white/60 text-xs">{fmt(order.created_at)}</div>
-            <div className="col-span-4">
+            <div className="col-span-3">
               {Array.isArray(order.items) && order.items.length > 0 ? (
                 <ul className="space-y-0.5">
                   {order.items.map((item, i) => (
-                    <li key={i} className="text-white/70 text-xs">
-                      {item.qty}× {item.name}
-                    </li>
+                    <li key={i} className="text-white/70 text-xs">{item.qty}× {item.name}</li>
                   ))}
                 </ul>
               ) : (
                 <span className="text-white/30 text-xs">—</span>
               )}
             </div>
+            <div className="col-span-2">
+              {order.tracking_number ? (
+                <div>
+                  <p className="text-xs text-[#3ea6ff] font-mono">{order.tracking_number}</p>
+                  {order.tracking_carrier && <p className="text-xs text-white/40">{order.tracking_carrier}</p>}
+                </div>
+              ) : (
+                <span className="text-white/20 text-xs">{order.fulfillment_status || '—'}</span>
+              )}
+            </div>
             <div className="col-span-1 text-right font-medium">${(order.total || 0).toFixed(2)}</div>
-            <div className="col-span-2 text-right">
+            <div className="col-span-1 text-right">
               <Badge className={
-                order.status === 'paid'
-                  ? 'bg-green-500/20 text-green-300 border border-green-500/30'
-                  : 'bg-white/10 text-white/60'
+                order.status === 'shipped'   ? 'bg-[#3ea6ff]/20 text-[#3ea6ff] border border-[#3ea6ff]/30' :
+                order.status === 'delivered' ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' :
+                order.status === 'paid'      ? 'bg-green-500/20 text-green-300 border border-green-500/30' :
+                'bg-white/10 text-white/60'
               }>
                 {order.status || 'unknown'}
               </Badge>
