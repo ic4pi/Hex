@@ -31,9 +31,11 @@ CREATE TABLE IF NOT EXISTS products (
   active           BOOLEAN DEFAULT TRUE,
   seo_title        TEXT DEFAULT '',
   seo_description  TEXT DEFAULT '',
-  spell            JSONB,
-  created_at       TIMESTAMPTZ DEFAULT NOW(),
-  updated_at       TIMESTAMPTZ DEFAULT NOW()
+  spell                JSONB,
+  merchize_product_id  TEXT DEFAULT '',
+  merchize_sku         TEXT DEFAULT '',
+  created_at           TIMESTAMPTZ DEFAULT NOW(),
+  updated_at           TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- ============ HERO SECTIONS ============

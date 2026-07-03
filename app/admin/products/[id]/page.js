@@ -23,6 +23,7 @@ const BLANK = {
   hero_image: '', gallery_images: [],
   featured: false, bestseller: false, new_arrival: false, limited_edition: false, active: true,
   seo_title: '', seo_description: '',
+  merchize_product_id: '', merchize_sku: '',
   spell: { magical_intention: '', moon_phase: '', planet: '', zodiac: '', element: '', chakra: '', crystal: [], herbs: [], candle_color: '', ritual_duration: '', difficulty: '', energy_level: '', care_instructions: '', ingredients: '', safety_disclaimer: '' },
 }
 
@@ -106,6 +107,7 @@ export default function ProductEditor() {
           <TabsTrigger value="spell">Spell Metadata</TabsTrigger>
           <TabsTrigger value="seo">SEO</TabsTrigger>
           <TabsTrigger value="flags">Status</TabsTrigger>
+          <TabsTrigger value="fulfillment">Fulfillment</TabsTrigger>
         </TabsList>
 
         <TabsContent value="basics" className="mt-6 space-y-4">
@@ -185,6 +187,31 @@ export default function ProductEditor() {
         <TabsContent value="seo" className="mt-6 space-y-4">
           <Field label="SEO Title"><Input value={p.seo_title} onChange={e => set('seo_title', e.target.value)} className="bg-white/5 border-white/10"/></Field>
           <Field label="SEO Description"><Textarea rows={3} value={p.seo_description} onChange={e => set('seo_description', e.target.value)} className="bg-white/5 border-white/10"/></Field>
+        </TabsContent>
+
+        <TabsContent value="fulfillment" className="mt-6 space-y-4">
+          <p className="text-white/50 text-sm">Link this product to your Merchize print-on-demand catalog. When an order is paid, it will be automatically sent to Merchize for fulfillment.</p>
+          <div className="glass rounded-xl p-5 space-y-4">
+            <Field label="Merchize Product ID">
+              <Input value={p.merchize_product_id} onChange={e => set('merchize_product_id', e.target.value)} placeholder="e.g. 42" className="bg-white/5 border-white/10"/>
+              <p className="text-xs text-white/40 mt-1">The numeric product ID from your Merchize catalog. Find it in Merchize → Products.</p>
+            </Field>
+            <Field label="Merchize SKU">
+              <Input value={p.merchize_sku} onChange={e => set('merchize_sku', e.target.value)} placeholder="e.g. MCZ-TEE-001" className="bg-white/5 border-white/10"/>
+              <p className="text-xs text-white/40 mt-1">The print SKU used by Merchize for this specific variant.</p>
+            </Field>
+            {p.merchize_product_id ? (
+              <div className="flex items-center gap-2 text-green-400 text-sm">
+                <span className="w-2 h-2 rounded-full bg-green-400 inline-block"/>
+                Linked — orders for this product will be auto-fulfilled via Merchize
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-white/40 text-sm">
+                <span className="w-2 h-2 rounded-full bg-white/20 inline-block"/>
+                Not linked — set a Merchize Product ID to enable auto-fulfillment
+              </div>
+            )}
+          </div>
         </TabsContent>
 
         <TabsContent value="flags" className="mt-6 space-y-3">

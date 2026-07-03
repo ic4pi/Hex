@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { NextResponse } from 'next/server'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import { seedCategories, seedProducts, seedHero, seedBranding } from '@/lib/seed-data'
+import { sendOrderToMerchize } from '@/lib/merchize'
 
 function isDbUnavailable(error) {
   if (!error) return false
@@ -125,7 +126,7 @@ async function handleRoute(request, { params }) {
           unit_price: (item.amount_subtotal / item.quantity) / 100,
           total: item.amount_total / 100,
         }))
-        await supabase.from('orders').insert({
+        const orderDoc = {
           id: uuidv4(),
           stripe_session: session.id,
           customer_email: session.customer_details?.email || '',
@@ -135,17 +136,31 @@ async function handleRoute(request, { params }) {
           total: (session.amount_total ?? 0) / 100,
           status: 'paid',
           created_at: new Date().toISOString(),
-        })
+        }
+        const { data: savedOrder } = await supabase.from('orders').insert(orderDoc).select().single()
 
-        // Decrement inventory for each product
+        // Decrement inventory and push to Merchize
         if (session.metadata?.cart_items) {
           const cartItems = JSON.parse(session.metadata.cart_items)
+          const productIds = cartItems.map(ci => ci.id)
+          const { data: products } = await supabase.from('products').select('*').in('id', productIds)
+
           for (const ci of cartItems) {
-            const { data: product } = await supabase.from('products').select('inventory').eq('id', ci.id).maybeSingle()
+            const product = (products || []).find(p => p.id === ci.id)
             if (product) {
               await supabase.from('products').update({
                 inventory: Math.max(0, product.inventory - ci.qty),
               }).eq('id', ci.id)
+            }
+          }
+
+          // Push to Merchize for fulfillment
+          if (savedOrder) {
+            try {
+              await sendOrderToMerchize(savedOrder, session, products || [])
+            } catch (me) {
+              // Log but don't fail — order is already saved in Supabase
+              console.error('Merchize fulfillment push failed:', me?.message)
             }
           }
         }
