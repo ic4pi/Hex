@@ -113,21 +113,25 @@ async function handleRoute(request, { params }) {
 
     try {
       const event = await request.json()
+      console.log('Merchize webhook event:', JSON.stringify(event))
       const supabase = getSupabaseAdmin()
 
-      // event.order_id is the external order ID we sent (our Supabase order id)
-      const orderId = event.order_id || event.external_order_id
+      // Merchize sends order_id as the external ID we provided when importing
+      const orderId  = event.order_id || event.external_order_id || event.external_number
       const tracking = event.tracking_number || event.tracking?.number || ''
-      const carrier  = event.carrier || event.tracking?.carrier || ''
-      const status   = event.status || event.order_status || ''
+      const carrier  = event.carrier || event.tracking?.carrier || event.shipping_carrier || ''
+      const status   = event.status || event.order_status || event.event_type || ''
 
       if (orderId) {
         const update = { updated_at: new Date().toISOString() }
-        if (tracking)                          update.tracking_number = tracking
-        if (carrier)                           update.tracking_carrier = carrier
-        if (status)                            update.fulfillment_status = status
-        if (status === 'shipped')              update.status = 'shipped'
-        if (status === 'delivered')            update.status = 'delivered'
+        if (tracking) update.tracking_number = tracking
+        if (carrier)  update.tracking_carrier = carrier
+        if (status)   update.fulfillment_status = status
+
+        // Map Merchize statuses to order statuses
+        if (/ship|transit/i.test(status))    update.status = 'shipped'
+        if (/deliver|complet/i.test(status)) update.status = 'delivered'
+        if (/cancel/i.test(status))          update.status = 'cancelled'
 
         await supabase.from('orders').update(update).eq('id', orderId)
         console.log(`Merchize webhook: updated order ${orderId} — status: ${status}, tracking: ${tracking}`)
