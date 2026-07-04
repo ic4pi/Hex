@@ -1,12 +1,37 @@
 'use client'
+import { useState } from 'react'
 import { useCart } from '@/components/cart-provider'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
-import { Minus, Plus, Trash2, ShoppingBag } from 'lucide-react'
+import { Minus, Plus, Trash2, ShoppingBag, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 
 export default function CartDrawer() {
   const { open, setOpen, items, remove, setQty, subtotal } = useCart()
+  const [checkingOut, setCheckingOut] = useState(false)
+
+  const handleCheckout = async () => {
+    setCheckingOut(true)
+    setOpen(false)
+    try {
+      const res = await fetch('/api/stripe/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: items.map(i => ({ id: i.id, qty: i.qty })) }),
+      })
+      const data = await res.json()
+      if (data.url) {
+        window.location.href = data.url
+      } else {
+        toast.error(data.error || 'Checkout failed. Please try again.')
+        setCheckingOut(false)
+      }
+    } catch {
+      toast.error('Checkout failed. Please try again.')
+      setCheckingOut(false)
+    }
+  }
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent className="bg-black/95 border-l border-white/10 text-white w-full sm:max-w-md">
@@ -51,7 +76,13 @@ export default function CartDrawer() {
                 <Button asChild variant="outline" className="w-full border-white/20 hover:bg-white/10">
                   <Link href="/cart" onClick={() => setOpen(false)}>View full cart</Link>
                 </Button>
-                <Button className="w-full bg-gradient-to-r from-[#ff1177] to-[#3ea6ff] hover:opacity-90 text-white glow-pink" onClick={() => alert('Stripe checkout coming in Module 2')}>Checkout (Stripe)</Button>
+                <Button
+                  className="w-full bg-gradient-to-r from-[#ff1177] to-[#3ea6ff] hover:opacity-90 text-white glow-pink"
+                  onClick={handleCheckout}
+                  disabled={checkingOut}
+                >
+                  {checkingOut ? <><Loader2 className="h-4 w-4 mr-2 animate-spin"/>Redirecting...</> : 'Checkout (Stripe)'}
+                </Button>
               </div>
             </>
           )}
