@@ -272,7 +272,8 @@ async function handleRoute(request, { params }) {
             product_data: {
               name: p.name,
               description: p.description || undefined,
-              images: p.hero_image ? [p.hero_image] : [],
+              // Stripe only accepts https:// image URLs
+              images: p.hero_image?.startsWith('https://') ? [p.hero_image] : [],
             },
             unit_amount: Math.round(p.price * 100),
           },

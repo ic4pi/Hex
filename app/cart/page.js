@@ -26,11 +26,11 @@ export default function CartPage() {
       if (data.url) {
         window.location.href = data.url
       } else {
-        toast.error(data.error || 'Checkout failed. Please try again.')
+        toast.error(data.detail || data.error || 'Checkout failed. Please try again.')
         setCheckingOut(false)
       }
-    } catch {
-      toast.error('Checkout failed. Please try again.')
+    } catch (e) {
+      toast.error(e?.message || 'Checkout failed. Please try again.')
       setCheckingOut(false)
     }
   }
