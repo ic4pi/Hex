@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { LayoutDashboard, Package, LayoutTemplate, Palette, Settings, LogOut, Tag, ShoppingCart, BarChart3, Sparkles } from 'lucide-react'
+import { LayoutDashboard, Package, LayoutTemplate, Palette, Settings, LogOut, Tag, ShoppingCart, BarChart3, Sparkles, Moon, CalendarDays } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 export default function AdminLayout({ children }) {
@@ -33,6 +33,8 @@ export default function AdminLayout({ children }) {
     { href: '/admin/hero', label: 'Hero Builder', icon: LayoutTemplate },
     { href: '/admin/branding', label: 'Branding', icon: Palette },
     { href: '/admin/orders', label: 'Orders', icon: ShoppingCart },
+    { href: '/admin/bookings', label: 'Bookings', icon: Moon },
+    { href: '/admin/slots', label: 'Reading Slots', icon: CalendarDays },
     { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
     { href: '/admin/settings', label: 'Settings', icon: Settings },
   ]
