@@ -118,6 +118,27 @@ async function handleRoute(request, { params }) {
       const session = event.data.object
       try {
         const supabase = getSupabaseAdmin()
+
+        // ---- Booking payment ----
+        if (session.metadata?.booking_id) {
+          const bookingId = session.metadata.booking_id
+          const { data: booking } = await supabase.from('bookings').select('*').eq('id', bookingId).maybeSingle()
+          if (booking) {
+            await supabase.from('bookings').update({ status: 'paid', stripe_session: session.id, updated_at: new Date().toISOString() }).eq('id', bookingId)
+            // Increment slot bookings count
+            if (booking.slot_id) {
+              await supabase.rpc('increment_slot_count', { slot_id: booking.slot_id }).catch(() => {
+                // Fallback if RPC not available
+                supabase.from('booking_slots').select('bookings_count').eq('id', booking.slot_id).maybeSingle()
+                  .then(({ data: s }) => {
+                    if (s) supabase.from('booking_slots').update({ bookings_count: (s.bookings_count || 0) + 1 }).eq('id', booking.slot_id)
+                  })
+              })
+            }
+          }
+          return NextResponse.json({ received: true })
+        }
+
         const lineItems = await stripe.checkout.sessions.listLineItems(session.id)
         const items = lineItems.data.map(item => ({
           name: item.description,
@@ -434,6 +455,146 @@ async function handleRoute(request, { params }) {
         contact: contact ?? 0,
         orders: orders ?? 0,
       }))
+    }
+
+    // ============ BOOKING SLOTS ============
+    if (route === '/bookings/slots' && method === 'GET') {
+      // Public: only return active slots that aren't fully booked
+      const { data, error } = await supabase
+        .from('booking_slots')
+        .select('*')
+        .eq('active', true)
+        .order('date', { ascending: true })
+        .order('time', { ascending: true })
+      if (error) throw error
+      const available = (data || []).filter(s => s.bookings_count < s.max_bookings)
+      return cors(NextResponse.json(available))
+    }
+
+    if (route === '/admin/slots' && method === 'GET') {
+      const auth = requireAdmin(); if (auth) return auth
+      const { data, error } = await supabase.from('booking_slots').select('*').order('date').order('time')
+      if (error) throw error
+      return cors(NextResponse.json(data || []))
+    }
+
+    if (route === '/admin/slots' && method === 'POST') {
+      const auth = requireAdmin(); if (auth) return auth
+      const body = await request.json()
+      if (!body.date || !body.time) return cors(NextResponse.json({ error: 'date and time required' }, { status: 400 }))
+      const doc = {
+        id: uuidv4(),
+        date: body.date,
+        time: body.time,
+        label: body.label || '',
+        max_bookings: Number(body.max_bookings) || 1,
+        bookings_count: 0,
+        active: body.active !== false,
+        created_at: new Date().toISOString(),
+      }
+      const inserted = sbCheck(await supabase.from('booking_slots').insert(doc).select().single())
+      return cors(NextResponse.json(inserted))
+    }
+
+    if (path[0] === 'admin' && path[1] === 'slots' && path[2] && method === 'DELETE') {
+      const auth = requireAdmin(); if (auth) return auth
+      sbCheck(await supabase.from('booking_slots').delete().eq('id', path[2]))
+      return cors(NextResponse.json({ ok: true }))
+    }
+
+    if (path[0] === 'admin' && path[1] === 'slots' && path[2] && method === 'PUT') {
+      const auth = requireAdmin(); if (auth) return auth
+      const body = await request.json()
+      const updated = sbCheck(await supabase.from('booking_slots').update(body).eq('id', path[2]).select().single())
+      return cors(NextResponse.json(updated))
+    }
+
+    // ============ BOOKINGS CHECKOUT ============
+    if (route === '/bookings/checkout' && method === 'POST') {
+      if (!process.env.STRIPE_SECRET_KEY) {
+        return cors(NextResponse.json({ error: 'Stripe is not configured.' }, { status: 503 }))
+      }
+      const stripe = getStripe()
+      const body = await request.json()
+      const { service_type, is_live, question, customer_name, customer_email, slot_id } = body
+
+      if (!service_type || !customer_email || !slot_id) {
+        return cors(NextResponse.json({ error: 'service_type, customer_email, and slot_id are required' }, { status: 400 }))
+      }
+
+      // Verify slot is still available
+      const slot = sbCheck(await supabase.from('booking_slots').select('*').eq('id', slot_id).eq('active', true).maybeSingle())
+      if (!slot) return cors(NextResponse.json({ error: 'This time slot is no longer available.' }, { status: 400 }))
+      if (slot.bookings_count >= slot.max_bookings) return cors(NextResponse.json({ error: 'This time slot is fully booked.' }, { status: 400 }))
+
+      const SERVICES = {
+        'short':    { label: 'Short Reading (15 min) — Recorded', price: 33 },
+        'full':     { label: 'Full Reading (45 min) — Recorded', price: 66 },
+        'full-tea': { label: 'Full Reading + Tea Leaves (45 min) — Recorded', price: 99 },
+      }
+      const svc = SERVICES[service_type]
+      if (!svc) return cors(NextResponse.json({ error: 'Invalid service type' }, { status: 400 }))
+
+      const liveAddon = is_live ? 22 : 0
+      const totalPrice = svc.price + liveAddon
+      const serviceName = is_live ? svc.label.replace('Recorded', 'Live') : svc.label
+
+      // Create a pending booking
+      const bookingDoc = {
+        id: uuidv4(),
+        service_type,
+        is_live: !!is_live,
+        price: totalPrice,
+        question: question || '',
+        customer_name: customer_name || '',
+        customer_email,
+        slot_id,
+        slot_date: slot.date,
+        slot_time: slot.time,
+        status: 'pending',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }
+      const booking = sbCheck(await supabase.from('bookings').insert(bookingDoc).select().single())
+
+      const origin = new URL(request.url).origin
+      const session = await stripe.checkout.sessions.create({
+        payment_method_types: ['card'],
+        line_items: [{
+          price_data: {
+            currency: 'usd',
+            product_data: {
+              name: `✨ ${serviceName}`,
+              description: `${slot.date} at ${slot.time}${question ? ` — "${question.slice(0, 100)}"` : ''}`,
+            },
+            unit_amount: Math.round(totalPrice * 100),
+          },
+          quantity: 1,
+        }],
+        mode: 'payment',
+        customer_email,
+        success_url: `${origin}/readings/success?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${origin}/readings`,
+        metadata: { booking_id: booking.id },
+      })
+
+      return cors(NextResponse.json({ url: session.url }))
+    }
+
+    // ============ ADMIN BOOKINGS ============
+    if (route === '/admin/bookings' && method === 'GET') {
+      const auth = requireAdmin(); if (auth) return auth
+      const { data, error } = await supabase.from('bookings').select('*').order('created_at', { ascending: false })
+      if (error) throw error
+      return cors(NextResponse.json(data || []))
+    }
+
+    if (path[0] === 'admin' && path[1] === 'bookings' && path[2] && method === 'PUT') {
+      const auth = requireAdmin(); if (auth) return auth
+      const body = await request.json()
+      const update = { ...body, updated_at: new Date().toISOString() }
+      const updated = sbCheck(await supabase.from('bookings').update(update).eq('id', path[2]).select().single())
+      return cors(NextResponse.json(updated))
     }
 
     return cors(NextResponse.json({ error: `Route ${route} not found` }, { status: 404 }))

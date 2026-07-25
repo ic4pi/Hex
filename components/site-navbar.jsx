@@ -23,6 +23,7 @@ export default function SiteNavbar({ branding }) {
     { href: '/shop', label: 'Shop' },
     { href: '/shop?category=spell-jars', label: 'Spell Jars' },
     { href: '/shop?category=apparel', label: 'Apparel' },
+    { href: '/readings', label: 'Readings' },
     { href: '/about', label: 'About' },
     { href: '/contact', label: 'Contact' },
   ]
