@@ -27,6 +27,22 @@ function sbCheck({ data, error }) {
   return data
 }
 
+// Push a phone notification via ntfy.sh. Set NTFY_TOPIC in Vercel env vars.
+// Anyone who knows the topic name can subscribe, so keep it unguessable.
+async function notify(title, message) {
+  const topic = process.env.NTFY_TOPIC
+  if (!topic) return
+  try {
+    await fetch(`https://ntfy.sh/${topic}`, {
+      method: 'POST',
+      headers: { 'Title': title, 'Priority': 'high', 'Tags': 'sparkles' },
+      body: message,
+    })
+  } catch (e) {
+    console.error('ntfy push failed:', e?.message)
+  }
+}
+
 function getStripe() {
   if (!process.env.STRIPE_SECRET_KEY) {
     const err = new Error('STRIPE_SECRET_KEY is not configured.')
@@ -172,6 +188,7 @@ async function handleRoute(request, { params }) {
           const { data: booking } = await supabase.from('bookings').select('*').eq('id', bookingId).maybeSingle()
           if (booking) {
             await supabase.from('bookings').update({ status: 'paid', stripe_session: session.id, updated_at: new Date().toISOString() }).eq('id', bookingId)
+            notify('🔮 New reading booked', `${booking.service_type} — ${booking.customer_email}\n${booking.slot_date} at ${booking.slot_time}\n$${booking.price}`)
             // Increment slot bookings count
             if (booking.slot_id) {
               await supabase.rpc('increment_slot_count', { slot_id: booking.slot_id }).catch(() => {
@@ -205,6 +222,8 @@ async function handleRoute(request, { params }) {
           created_at: new Date().toISOString(),
         }
         const { data: savedOrder } = await supabase.from('orders').insert(orderDoc).select().single()
+        const itemsSummary = items.map(i => `${i.name} x${i.qty}`).join(', ')
+        notify('🛍️ New order', `${orderDoc.customer_email}\n${itemsSummary}\n$${orderDoc.total}`)
 
         // Decrement inventory and push to Merchize
         if (session.metadata?.cart_items) {
@@ -578,7 +597,7 @@ async function handleRoute(request, { params }) {
       }
       const stripe = getStripe()
       const body = await request.json()
-      const { service_type, is_live, question, customer_name, customer_email, slot_id } = body
+      const { service_type, question, customer_name, customer_email, slot_id, reading_label } = body
 
       if (!service_type || !customer_email || !slot_id) {
         return cors(NextResponse.json({ error: 'service_type, customer_email, and slot_id are required' }, { status: 400 }))
@@ -589,23 +608,23 @@ async function handleRoute(request, { params }) {
       if (!slot) return cors(NextResponse.json({ error: 'This time slot is no longer available.' }, { status: 400 }))
       if (slot.bookings_count >= slot.max_bookings) return cors(NextResponse.json({ error: 'This time slot is fully booked.' }, { status: 400 }))
 
+      // Live, one-on-one Zoom readings — Hexposed's actual reading lineup
       const SERVICES = {
-        'short':    { label: 'Short Reading (15 min) — Recorded', price: 33 },
-        'full':     { label: 'Full Reading (45 min) — Recorded', price: 66 },
-        'full-tea': { label: 'Full Reading + Tea Leaves (45 min) — Recorded', price: 99 },
+        'past-present-path': { label: 'Past · Present · Path', price: 33 },
+        'celtic-cross':      { label: 'Celtic Cross Reading', price: 66 },
+        'two-steps-between': { label: 'Two Steps Between', price: 99 },
       }
       const svc = SERVICES[service_type]
       if (!svc) return cors(NextResponse.json({ error: 'Invalid service type' }, { status: 400 }))
 
-      const liveAddon = is_live ? 22 : 0
-      const totalPrice = svc.price + liveAddon
-      const serviceName = is_live ? svc.label.replace('Recorded', 'Live') : svc.label
+      const totalPrice = svc.price
+      const serviceName = reading_label || svc.label
 
       // Create a pending booking
       const bookingDoc = {
         id: uuidv4(),
         service_type,
-        is_live: !!is_live,
+        is_live: true,
         price: totalPrice,
         question: question || '',
         customer_name: customer_name || '',
