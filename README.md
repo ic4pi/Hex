@@ -1,6 +1,6 @@
 # Hex — the Hexposed faceless channel
 
-Turns each published masterclass in `hexpo` into a 1080×1920 YouTube Short. No face, no voice, no stock footage, no AI imagery.
+Turns each published masterclass in `hexpo` into a 1080×1920 YouTube Short. No face, no voice, no AI imagery.
 
 - **Words:** pulled straight from the masterclass page (title, kicker, blurb, each part's opening line). Nothing is invented.
 - **Photos:** Pexels and Unsplash, searched by masterclass category (override per id in `hex/queries.json`), graded to a dark gold duotone and pushed in slowly behind the sigil so they read as part of the brand, not stock. Credits are written into each `.txt`.
