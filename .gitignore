@@ -1,9 +1,0 @@
-node_modules
-.next
-memory/test_credentials.md
-test_reports
-tests
-*.py
-test_result.md
-.emergent
-.env*
