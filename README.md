@@ -3,9 +3,19 @@
 Turns each published masterclass in `hexpo` into a 1080×1920 YouTube Short. No face, no voice, no stock footage, no AI imagery.
 
 - **Words:** pulled straight from the masterclass page (title, kicker, blurb, each part's opening line). Nothing is invented.
+- **Photos:** Pexels and Unsplash, searched by masterclass category (override per id in `hex/queries.json`), graded to a dark gold duotone and pushed in slowly behind the sigil so they read as part of the brand, not stock. Credits are written into each `.txt`.
 - **Look:** the site's palette and type (near-black, aged gold, violet glow, Cinzel + Cormorant). Each video gets its own geometric sigil, generated from the masterclass id, so no two look alike.
 - **Sound:** an original ambient drone and singing-bowl strikes, synthesised per video (no licensed music, no Content ID claims).
 - **Ending:** every Short closes on the title and `hexposed.com/masterclasses`.
+
+## Photo keys
+
+```
+export PEXELS_API_KEY=...        # pexels.com/api
+export UNSPLASH_ACCESS_KEY=...   # unsplash.com/developers (the Access Key, not the secret)
+```
+
+Either works; both pools the results. Neither set: renders with the sigil alone. `--no-photos` forces that. Downloads are cached in `.cache/photos/` (git-ignored). Unsplash's download endpoint is pinged for each photo used, per their API terms.
 
 ## Make one
 

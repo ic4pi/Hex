@@ -198,7 +198,25 @@ def embers(seed, n=70):
                  ph=rnd.uniform(0, 6.28), r=rnd.choice([1, 1, 1.5, 2, 2.5]), tw=rnd.uniform(0.4, 1.4)) for _ in range(n)]
 
 
-def render(info, out_path, audio_path, thumb_path=None, progress=True, max_seconds=None):
+def plate_crop(plate, prog, seed):
+    """Slow push-in and drift across a graded plate (1.2x canvas)."""
+    pw, ph = plate.size
+    z = 1.0 + 0.08 * prog
+    bw, bh = W * 1.14 / z, H * 1.14 / z
+    dx = (seed % 2 * 2 - 1) * 26 * (prog - 0.5)
+    x0 = (pw - bw) / 2 + dx
+    y0 = (ph - bh) / 2 - 18 * (prog - 0.5)
+    return plate.resize((W, H), Image.BILINEAR, box=(x0, y0, x0 + bw, y0 + bh))
+
+
+def scene_plate(idx, nscenes, nplates):
+    """Title and end card share plate 0 so the video bookends; each card gets its own."""
+    if idx == 0 or idx == nscenes - 1:
+        return 0
+    return idx % nplates
+
+
+def render(info, out_path, audio_path, thumb_path=None, progress=True, max_seconds=None, plates=None):
     scenes, total = build_scenes(info)
     total += 1.2  # tail
     if max_seconds:
@@ -213,6 +231,9 @@ def render(info, out_path, audio_path, thumb_path=None, progress=True, max_secon
     scrim = make_scrim()
     scrim_title = scrim.point(lambda v: int(v * 0.74))
     scrim_body = scrim.point(lambda v: int(v * 0.80))
+
+    plates = [p["img"] if isinstance(p, dict) else p for p in (plates or [])]
+    PHOTO_OP = 0.58
 
     brand = Element(line_img("H E X P O S E D", CINZEL_R(30), MUTED), CX, 235, 0.3, fade=1.5, drift=0)
 
@@ -234,6 +255,15 @@ def render(info, out_path, audio_path, thumb_path=None, progress=True, max_secon
         zoom = 1.0 + 0.045 * (t / total)
         base = bg.copy() if zoom == 1.0 else bg.resize((int(W * zoom), int(H * zoom)), Image.BILINEAR).crop(
             ((int(W * zoom) - W) // 2, (int(H * zoom) - H) // 2, (int(W * zoom) - W) // 2 + W, (int(H * zoom) - H) // 2 + H))
+        # photography: one graded plate per scene, crossfaded, under everything else
+        if plates:
+            def layer(i, local):
+                pi = scene_plate(i, len(scenes), len(plates))
+                return plate_crop(plates[pi], min(1.0, local / scenes[i].dur), pi)
+            cur = layer(idx, tl)
+            if idx and tl < 1.6:
+                cur = Image.blend(layer(idx - 1, scenes[idx - 1].dur), cur, smooth(tl / 1.6))
+            base = Image.blend(base, cur, PHOTO_OP * min(1.0, t / 1.5))
         # sigil: rings fade up first, then the stars wake
         open_k = smooth(t / 2.2)
         sc_k = 0.94 + 0.06 * open_k
